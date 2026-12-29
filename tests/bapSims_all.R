@@ -15,17 +15,21 @@ library("dHSIC")
 # 10/21/22: Update to include RCD call
 #
 
+
 calc_shd <- function(B, D, trueB, trueD){
   p <- ncol(B)
-  correctEdges <- (B == trueB) & (D == trueD)
-
-  return(p * (p-1)/2 - correctEdges)
+  est <- ifelse(D == 1, 1, ifelse(t(D) == 1, 2, ifelse(B == 1, 3, 0)))
+  truth <- ifelse(trueD == 1, 1, ifelse(t(trueD) == 1, 2, ifelse(trueB == 1, 3, 0)))
+  sum(est[lower.tri(est)] != truth[lower.tri(est)])
 }
 
-one.run.baps <- function(p, n,  dist, K = 4, d, b, restrict = 1, signs = T, simInd, runInd){
-  dat <- ngBap::rBAP(n = n, p = p, dist = dist, d = d, b = b, ancestral = F, shuffle = T, signs = signs)
+one.run.baps <- function(p, n,  dist, K = 4, restrict = 1, simInd, runInd, d = NULL, b = NULL){
 
-  Y <- dat$Y
+  dat <- ngBap::rBAP(n = n, p = p, dist = dist, d = d, b = b,
+                     shuffle = T, signs = F, ancestral = F)
+
+  Y <- scale(round(dat$Y, 8), scale = F, center = T)
+
 
   timeEL05 <- system.time(out05EL <- ngBap::bang(Y, K = K, level = .05, verbose = F, restrict = restrict, testType = "empLik"))[3]
   timeEL01 <- system.time(out01EL <- ngBap::bang(Y, K = K, level = .01, verbose = F, restrict = restrict, testType = "empLik"))[3]
@@ -55,7 +59,7 @@ one.run.baps <- function(p, n,  dist, K = 4, d, b, restrict = 1, signs = T, simI
 
 
 
-  if(n < 5000) {
+  if(n < 10000) {
 
     timeDH05 <- system.time(out05DH <- ngBap::bang(Y, K = K, level = .05, verbose = F, restrict = restrict, testType = "dhsic"))[3]
     timeDH01 <- system.time(out01DH <- ngBap::bang(Y, K = K, level = .01, verbose = F, restrict = restrict, testType = "dhsic"))[3]
@@ -68,7 +72,6 @@ one.run.baps <- function(p, n,  dist, K = 4, d, b, restrict = 1, signs = T, simI
     bangScore05DH = mean(mvtnorm::dmvnorm(dat$Y, sigma = bangMod05DH$SigmaHat, log = T)) - (sum(out05DH$dEdge) + (sum(out05DH$bEdge) - p)/2) * log(n) / n
     bangScore01DH = mean(mvtnorm::dmvnorm(dat$Y, sigma = bangMod01DH$SigmaHat, log = T)) - (sum(out01DH$dEdge) + (sum(out01DH$bEdge) - p)/2) * log(n) / n
     bangScore001DH = mean(mvtnorm::dmvnorm(dat$Y, sigma = bangMod001DH$SigmaHat, log = T)) - (sum(out001DH$dEdge) + (sum(out001DH$bEdge) - p)/2) * log(n) / n
-
 
 
     bangExact05DH = calc_shd(out05DH$bEdge, out05DH$dEdge, dat$bidirectEdges, dat$directEdges)
@@ -96,7 +99,6 @@ one.run.baps <- function(p, n,  dist, K = 4, d, b, restrict = 1, signs = T, simI
     rcd001_bEdge <- is.na(rcd_adj_001) + diag(p)
 
     rcd_time <- c(unlist(read.csv(paste("temp/rcd_bap_time_", runInd, "_", simInd, ".csv", sep = ""), header=T)[,-1]))
-
 
 
 
@@ -155,25 +157,25 @@ one.run.baps <- function(p, n,  dist, K = 4, d, b, restrict = 1, signs = T, simI
            bangExact01EL = bangExact01EL,
            bangExact001EL = bangExact001EL,
 
-          bangScore05DH = bangScore05DH,
-          bangScore01DH = bangScore01DH,
-          bangScore001DH = bangScore001DH,
+           bangScore05DH = bangScore05DH,
+           bangScore01DH = bangScore01DH,
+           bangScore001DH = bangScore001DH,
 
-          bangExact05DH = bangExact05DH,
-          bangExact01DH = bangExact01DH,
-          bangExact001DH = bangExact001DH,
+           bangExact05DH = bangExact05DH,
+           bangExact01DH = bangExact01DH,
+           bangExact001DH = bangExact001DH,
 
-          rcdScore05 = rcdScore05,
-          rcdScore01 = rcdScore05,
-          rcdScore001 = rcdScore001,
+           rcdScore05 = rcdScore05,
+           rcdScore01 = rcdScore05,
+           rcdScore001 = rcdScore001,
 
-          rcdExact05 = rcdExact05,
-          rcdExact01 = rcdExact01,
-          rcdExact001 = rcdExact001,
-          timeGBS= timeGBS,
-          timeEL05 = timeEL05, timeEL01 = timeEL01, timeEL001 = timeEL001,
-          timeDH05 = timeDH05, timeDH01 = timeDH01, timeDH001 = timeDH001,
-          timeRCD05 = rcd_time[1], timeRCD01 =  rcd_time[2], timeRCD001 =  rcd_time[3])
+           rcdExact05 = rcdExact05,
+           rcdExact01 = rcdExact01,
+           rcdExact001 = rcdExact001,
+           timeGBS= timeGBS,
+           timeEL05 = timeEL05, timeEL01 = timeEL01, timeEL001 = timeEL001,
+           timeDH05 = timeDH05, timeDH01 = timeDH01, timeDH001 = timeDH001,
+           timeRCD05 = rcd_time[1], timeRCD01 =  rcd_time[2], timeRCD001 =  rcd_time[3])
 
   return(ret)
 
@@ -181,27 +183,28 @@ one.run.baps <- function(p, n,  dist, K = 4, d, b, restrict = 1, signs = T, simI
 
 
 
+
 ##########################################################
 library(parallel)
-sim.size <- 250
-clust.size <- 7
+sim.size <- 20
+clust.size <- 5
 
 p <- 6
-### param.grid size: 288 ###
-param.grid <- expand.grid(n = c(500, 1000, 2500, 10000, 25000, 50000), dist = c("gamma", "unif", "t", "lognormal"),
-                          regime = c("sparse", "medium", "dense"), signs = c(T, F))
-param.grid <- rbind(param.grid, param.grid)
+### param.grid size: 240 ###
+param.grid <- expand.grid(n = c(10000, 25000, 50000), dist = c("gamma", "unif", "t", "lognormal"),
+                          regime = c("sparse", "medium", "dense"))
 
+param.grid <- rbind(param.grid, param.grid, param.grid, param.grid, param.grid)
+param.grid <- rbind(param.grid, param.grid)
 
 
 
 n <- param.grid[runInd, 1]
 dist <- as.character(param.grid[runInd, 2])
 regime <- as.character(param.grid[runInd, 3])
-signs <- param.grid[runInd, 4]
 
 cover <- data.frame(p = rep(p, sim.size), n = rep(n, each = sim.size), dist = rep(dist, each = sim.size),
-                    regime = rep(regime, sim.size), signs = rep(signs, sim.size))
+                    regime = rep(regime, each = sim.size))
 
 
 if (dist == "gauss"){
@@ -211,37 +214,32 @@ if (dist == "gauss"){
 } else if (dist == "unif") {
   K <- 4
 } else if (dist == "t") {
-  K <- 6
+  K <- 4
 } else if (dist == "lognormal") {
   K <- 3
 } else if (dist == "laplace") {
   K <- 4
 }
 
-
-
 if(regime == "sparse"){
-
-  d <- p/2
-  b <- p/2
-
-} else if (regime == "medium") {
-
-  d <- p
-  b <- p
-
-} else {
-
+  d <- b <- p/2
+} else if (regime == "medium"){
+  d <- b <- p
+} else if (regime == "dense"){
   d <- p * 1.5
   b <- p
-
+} else if (regime == "all"){
+  d <- b <- NULL
 }
 
+
+if(dist == "t"){
 cl <- makeCluster(clust.size)
 clusterExport(cl, ls())
 
 
-out <- parSapply(cl, 1:sim.size, function(i){one.run.baps(p = p, n = n, dist = dist, K = K, d = d, b = b, restrict = 1, signs = signs, simInd = i, runInd = runInd)})
+out <- parSapply(cl, 1:sim.size, function(i){one.run.baps(p = p, n = n, dist = dist,
+                                                          K = K, restrict = 1,simInd = i, runInd = runInd, d = d, b = b)})
 
 out <- t(out)
 
@@ -252,6 +250,9 @@ stopCluster(cl)
 cover <- cbind(cover, data.matrix(out))
 cover <- data.frame(apply(cover, MAR = 2, unlist))
 
-write.table(cover, paste("../resultsNew/bap_",runInd,".csv", sep = ""), row.names = F, sep = ",")
-
+write.table(cover, paste("../resultsRev/bowFree/bap6a_",runInd,".csv", sep = ""), row.names = F, sep = ",")
+}
 ####
+# param.grid <- expand.grid(n = c(10000, 25000, 50000), dist = c("gamma", "unif", "t", "lognormal"))
+# param.grid <- rbind(param.grid, param.grid, param.grid, param.grid)
+# param.grid <- rbind(param.grid, param.grid)

@@ -1,4 +1,5 @@
 one.run.baps <- function(regime = "sparse"){
+  p <- 6
 
   if(regime == "sparse"){
 
@@ -17,7 +18,7 @@ one.run.baps <- function(regime = "sparse"){
 
   }
 
-  dat <- ngBap::rBAP(n = 2, p = 6, dist = "gamma", d = d, b = b, ancestral = F, shuffle = T, signs = T)
+  dat <- ngBap::rBAP(n = 2, p = 6, dist = "gamma", d = d, b = b, ancestral = F, shuffle = T, signs = F)
 
   ancest <- (solve(diag(p) - dat$B) != 0 ) - diag(p)
   sibs <- dat$bidirectEdges - diag(p)

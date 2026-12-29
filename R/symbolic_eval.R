@@ -5,6 +5,7 @@
 # correspond to the exponent of each term
 # and the last column corresponds to the value
 
+
 evalMoment <- function(term, errMomentList){
   p <- ncol(errMomentList)-1
   if(length(term) > 1){

@@ -27,11 +27,11 @@ certifyAncest_symb <- function(C, v, directEffect, Sigma, Y.orig, Y.current, K, 
 
   p <- ncol(directEffect)
 
-  totalEffect <- round(solve(diag(p) - directEffect), 12)
+  totalEffect <- round(solve(diag(p) - directEffect), 13)
   A <- unique(c(unlist(apply(totalEffect[C, , drop = F], MAR = 1, function(x){which(x != 0)}))))
   l1 <- (diag(p) - directEffect)[C,A]
 
-  delta <- round(solve(l1 %*% Sigma[A, C]) %*% l1 %*% Sigma[A,v], 12)
+  delta <- round(solve(l1 %*% Sigma[A, C]) %*% l1 %*% Sigma[A,v], 13)
 
   gamma_v <- Y.orig[[v]]
   for(j in 1:length(C)){
@@ -45,10 +45,9 @@ certifyAncest_symb <- function(C, v, directEffect, Sigma, Y.orig, Y.current, K, 
   }
 
   if(verbose){
-
     cat(formatC(max(abs(momentsToTest)), format = "e", digits = 2))
-
   }
+
   return(all(abs(momentsToTest) < cutoff))
 
 }
@@ -58,7 +57,7 @@ certifyAncest_symb <- function(C, v, directEffect, Sigma, Y.orig, Y.current, K, 
 updateDebiased_symb <- function(v, C, Y.orig, Y.current, Sigma, directEffect, verbose = F){
 
   p <- ncol(directEffect)
-  totalEffect <- round(solve(diag(p) - directEffect), 12)
+  totalEffect <- round(solve(diag(p) - directEffect), 13)
 
 
   if(length(C) > 0){
@@ -68,11 +67,11 @@ updateDebiased_symb <- function(v, C, Y.orig, Y.current, Sigma, directEffect, ve
     A <- unique(c(unlist(apply(totalEffect[C, , drop = F], MAR = 1, function(x){which(x != 0)}))))
     l1 <- (diag(p) - directEffect)[C,A]
 
-    beta.debiased <-  round(solve(l1 %*% Sigma[A, C]) %*% l1 %*% Sigma[A,v], 12)
+    beta.debiased <-  round(solve(l1 %*% Sigma[A, C]) %*% l1 %*% Sigma[A,v], 13)
 
     directEffect[v, C] <- beta.debiased
     directEffect[v, -C] <- 0
-    totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 12)
+    totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 13)
 
     gamma_v <- Y.orig[[v]]
     for(j in 1:length(C)){
@@ -90,10 +89,10 @@ updateDebiased_symb <- function(v, C, Y.orig, Y.current, Sigma, directEffect, ve
 
 # Certify if C are parents of v
 # Returns T if u can be pruned
-pruneAncest_symb <- function(u, C, v, directEffect, Sigma, Y.orig, Y.current, K, errMomentList, cutoff = 1e-8){
+pruneAncest_symb <- function(u, C, v, directEffect, Sigma, Y.orig, Y.current, K, errMomentList, cutoff = 1e-12){
 
   p <- ncol(directEffect)
-  totalEffect <- round(solve(diag(p) - directEffect), 12)
+  totalEffect <- round(solve(diag(p) - directEffect), 13)
 
   # Set of regressors to test
   # parents with u removed
@@ -103,7 +102,7 @@ pruneAncest_symb <- function(u, C, v, directEffect, Sigma, Y.orig, Y.current, K,
     A <- unique(c(unlist(apply(totalEffect[C.test, , drop = F], MAR = 1, function(x){which(x != 0)}))))
     l1 <- (diag(p) - directEffect)[C.test,A]
 
-    delta <- round(solve(l1 %*% Sigma[A, C.test]) %*% l1 %*% Sigma[A,v], 12)
+    delta <- round(solve(l1 %*% Sigma[A, C.test]) %*% l1 %*% Sigma[A,v], 13)
 
     gamma_v <- Y.orig[[v]]
     for(j in 1:length(C.test)){

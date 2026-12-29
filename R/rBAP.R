@@ -60,8 +60,8 @@ getTotal <- function(B){
 #' \item ord a topological ordering of the nodes
 #' }
 #' @export
-rBAP <- function(n, p, dist, d = NULL, b = NULL, B = NULL, Omega = NULL, directLow = .6, directHigh = 1,
-                 bidirectLow = .3, bidirectHigh = .5, t.df = 13, ancestral = F, shuffle = T, signs = T, nonAncestral = F,
+rBAP <- function(n, p, dist, d = NULL, b = NULL, B = NULL, Omega = NULL, directLow = .5, directHigh = .95,
+                 bidirectLow = .4, bidirectHigh = .6, t.df = 13, ancestral = F, shuffle = T, signs = T, nonAncestral = F,
                  B_is_edges = T){
 
 
@@ -96,7 +96,7 @@ rBAP <- function(n, p, dist, d = NULL, b = NULL, B = NULL, Omega = NULL, directL
     if(ancestral){
 
       ## Enforce ancestral condition by checking total effects
-      validEdges <- which(getTotal(B) == 0 & lower.tri(B))
+      validEdges <- which(ngBap::getTotal(B) == 0 & lower.tri(B))
 
     } else {
 
@@ -136,9 +136,9 @@ rBAP <- function(n, p, dist, d = NULL, b = NULL, B = NULL, Omega = NULL, directL
 
     if(B_is_edges){
 
-      Omega.edge <- sample(c(-1, 1), size = p^2, replace = T) * runif(p^2, bidirectLow, bidirectHigh) * lower.tri(Omega)
+      Omega.edge <- sample(c(-1, 1), size = p^2, replace = T) * runif(p^2, bidirectLow, bidirectHigh) * lower.tri(Omega) * Omega
       Omega.edge <- Omega.edge + t(Omega.edge)
-      diag(Omega.edge) <- diag(rowSums(abs(Omega.edge)) + 1)
+      diag(Omega.edge) <- rowSums(abs(Omega.edge)) + 1
 
     } else {
 
@@ -150,7 +150,7 @@ rBAP <- function(n, p, dist, d = NULL, b = NULL, B = NULL, Omega = NULL, directL
 
   }
 
-  Omega.edge <- ngBap::makePD(Omega.edge, tol = 1e-2)
+  # Omega.edge <- ngBap::makePD(Omega.edge, tol = 1e-2)
 
 
   # if signs is not true, then let all parameters be positive
@@ -159,23 +159,42 @@ rBAP <- function(n, p, dist, d = NULL, b = NULL, B = NULL, Omega = NULL, directL
 
   if(dist == "gauss"){
     errs <- mvtnorm::rmvnorm(n = n, mean = rep(0, p), sigma = Omega.edge)
+    errs <- scale(errs)
+    ## scale back to cov
+    errs <- t(diag(sqrt(diag(Omega.edge))) %*% t(errs))
 
   } else if(dist == "t") {
-    errs <- mvtnorm::rmvt(n, sigma = Omega.edge * (t.df - 2)/ (t.df), df = t.df)
+    # Start with mvtnorm, then copula to T
+    errs <- mvtnorm::rmvnorm(n, sigma = cov2cor(Omega.edge))
+    errs <- apply(apply(errs, MAR = 2, pnorm), MAR = 2, qt, df = t.df)
+
+    errs <- scale(errs)
+    ## scale back to cov
+    errs <- t(diag(sqrt(diag(Omega.edge))) %*% t(errs))
 
   } else if (dist == "gamma") {
-    errs <- lcmix::rmvgamma(n, corr = Omega.edge) - 1
+    ## requires correlation matrix
+    errs <- lcmix::rmvgamma(n, corr = cov2cor(Omega.edge))
+    errs <- scale(errs)
+    ## scale back to cov
+    errs <- t(diag(sqrt(diag(Omega.edge))) %*% t(errs))
+
 
   } else if (dist == "unif") {
-    errs <- (MultiRNG::draw.d.variate.uniform(n, p, Omega.edge) - .5) * 2 * sqrt(3)
+    errs <- MultiRNG::draw.d.variate.uniform(n, p, Omega.edge)
+    errs <- scale(errs)
+    ## scale back to cov
+    errs <- t(diag(sqrt(diag(Omega.edge))) %*% t(errs))
+
 
   } else if (dist == "laplace") {
     errs <- LaplacesDemon::rmvl(n, mu = rep(0, p), Sigma = Omega.edge)
 
   } else if (dist == "lognormal"){
     errs <- mvtnorm::rmvnorm(n = n, mean = rep(0, p), sigma = Omega.edge)
-    errs <- (exp(errs) - exp(1/2)) / sqrt(exp(1) * (exp(1) - 1))
-    # errs <- (exp(errs) - exp(1/2))
+    errs <- scale(exp(errs))
+    ## scale back to cov
+    errs <- t(diag(sqrt(diag(Omega.edge))) %*% t(errs))
 
   }
 

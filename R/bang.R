@@ -58,7 +58,7 @@ bang <- function(Y, K, level = .01, verbose = T, restrict = 1, testType = "empLi
 
 
   while(any(rowSums(siblings) >= l)){
-    old.Y <- Y
+    old.directEffect <- directEffect
 
 
     # cycle through variables
@@ -154,8 +154,8 @@ bang <- function(Y, K, level = .01, verbose = T, restrict = 1, testType = "empLi
           } # End if remaining siblings >= l for v
       } # end cycle through 1:p
 
-    # If any updates were made to Y
-    if(sum((old.Y - Y)^2) > 1e-5 ) {
+    # If any updates were made
+    if(any(old.directEffect != directEffect) ) {
       # reset counter to 1
       l <- 1
     } else {
@@ -224,201 +224,6 @@ bang <- function(Y, K, level = .01, verbose = T, restrict = 1, testType = "empLi
               bEdge = siblings + diag(rep(1, p)), errs = Y))
 }
 
-
-
-
-#### Serial Testing ###
-bang2 <- function(Y, K, level = .01, verbose = T, restrict = 1, testType = "empLik"){
-
-  if(verbose){
-    cat("======= Estimating BAP ========\n")
-  }
-  p <- dim(Y)[2]
-  n <- dim(Y)[1]
-
-
-  ### directEffect is B matrix
-  ### totalEffect is (I-B)^{-1}
-  totalEffect <- directEffect <- matrix(0, nrow = p, ncol = p)
-  diag(totalEffect) <- 1
-
-  ## Initialize complete bidirected graph
-  siblings <- matrix(1, nrow = p, ncol = p)
-  diag(siblings) <- 0
-
-  # counter for set size
-  l <- 1
-
-
-  Y.orig <- Y
-
-
-  while(any(rowSums(siblings) >= l)){
-    old.Y <- Y
-
-
-    # cycle through variables
-    for (v in 1:p) {
-      poss.pa <- which(siblings[v, ] != 0)
-      if (verbose) {
-        cat(paste("\n\n=== Checking ", v, " ===\n"))
-        cat("Remaining siblings: ")
-        cat(paste(poss.pa, collapse = " "))
-        cat(paste("; sets of size: ", l, "\n"))
-      }
-
-      # prune anything that is indep
-      if(length(poss.pa) > 0){
-        testIndepResults <- sapply(poss.pa, testIndep, v, Y, Y.orig,
-                                   K = K, verbose = verbose, restrict = restrict, testType = testType)
-
-        if(verbose){
-          cat("= Checking Independence =")
-          prmatrix(rbind(as.character(paste(poss.pa,"     ", sep = "")), as.character(round(testIndepResults, 5))), quote = F,
-                   rowlab = c("Sibling", "P-value"), collab = rep("", length(poss.pa)))
-          cat("\n")
-
-        }
-
-
-        ## Remove independent nodes ##
-        siblings[poss.pa[which(testIndepResults > level)], v] <-
-          siblings[v, poss.pa[which(testIndepResults > level)]] <- 0
-
-
-      } # End independence testing
-
-
-      # Set the possible parents to be any nodes which are not certified and are not ancestors of v
-      poss.pa <- setdiff(which(siblings[v, ] != 0), which(totalEffect[, v] != 0))
-
-      if(length(poss.pa) >= l){
-
-
-
-        # See if we've already checked all the remaining sets
-        if(length(poss.pa) == 1){
-          # if only 1 possible parent
-          # combn gives unwanted result, so manually make matrix
-          condSets <- matrix(c(poss.pa,
-                               which(directEffect[v, ] != 0)), ncol = 1)
-
-        } else {
-          condSets <- combn(poss.pa, l)
-          condSets <- rbind(condSets, matrix(which(directEffect[v, ] != 0),
-                                             nrow = length(which(directEffect[v, ] != 0)),
-                                             ncol = dim(condSets)[2]))
-        }
-
-        j <- 0
-        foundCertified <- FALSE
-
-
-        while(j < ncol(condSets) & !foundCertified){
-          j <- j + 1
-
-
-
-
-          if(verbose){
-            cat(paste(condSets[, j], collapse = "-"))
-            cat(">")
-          }
-
-          foundCertified <- certifyAncest_symb(condSets[, j], v, directEffect, Sigma,
-                                               Y.orig, Y, K, errMomentList, cutoff, verbose = verbose)
-          if(verbose){
-            cat(" ")
-
-          }
-
-        }
-
-        if(foundCertified){
-          certifiedParents <- condSets[, j]
-          if(verbose){
-            cat("Certified: ")
-            cat(paste(certifiedParents, collapse = "-"))
-            cat("\n")
-
-          }
-
-        } else {
-          certifiedParents <- c()
-        }
-
-
-
-
-        if(length(certifiedParents) > 0){
-          # Can be certified as unconfounded ancestor so cannot be a sibling
-          siblings[v, certifiedParents] <- siblings[certifiedParents, v] <- 0
-
-
-          # Update effect estimates
-
-          update <- updateDebiased_symb(v, certifiedParents, Y.orig, Y, Sigma, directEffect)
-
-
-          totalEffect <- update$totalEffect
-          directEffect <- update$directEffect
-          Y[[v]] <- update$res.v
-
-          if(verbose){
-            cat("\n")
-            print(round(directEffect, 3))
-          }
-
-        } ordering){
-    parents <- which(directEffect[z, ] != 0)
-    if( length(parents) > 0){
-      pruningStat <- sapply(parents, pruneParents, z, parents, Y, Y.orig, directEffect, totalEffect, K, verbose = verbose, restrict = restrict, testType = testType)
-
-
-      certifiedParents <- parents[which(pruningStat < level)]
-      if(length(certifiedParents) > 0){
-        update <- updateDebiased(certifiedParents, z, Y, Y.orig,
-                                 directEffect, totalEffect, K)
-
-        totalEffect <- update$totalEffect
-        directEffect <- update$directEffect
-        Y[, z] <- update$res.v
-      } else {
-
-        # If no parents, remove all from directEffect and update totalEffect
-        directEffect[z, ] <- 0
-        totalEffect <- solve(diag(rep(1, p)) -  directEffect)
-        Y[, z] <- Y.orig[, z]
-      }
-
-      if(verbose){
-        cat(paste("Pruning:", z))
-
-        print(parents)
-        prmatrix(rbind(as.character(paste(parents,"     ", sep = "")), as.character(round(pruningStat, 5))), quote = F,
-                 rowlab = c("Parents", "P-value"), collab = rep("", length(parents)))
-        cat("\n")
-
-      }
-
-    } else {
-      if(verbose){
-        cat(paste("Pruning:", z, "; no parents\n"))
-      }
-    }
-
-
-
-
-
-
-  }
-
-
-  return(list(totalEffect = totalEffect,
-              directEffect = directEffect, omega = cov(Y), dEdge = ifelse(directEffect != 0, 1, 0),
-              bEdge = siblings + diag(rep(1, p)), errs = Y))
-}
 
 
 
@@ -514,46 +319,21 @@ testAncestorDebiased <- function(C, v, errs, Y, directEffect, totalEffect, K,
                                  verbose = F, restrict = 1, testType = "empLik"){
 
   p <- dim(Y)[2]
-  beta.fit <- RcppArmadillo::fastLm(errs[, C, drop = F], Y[, v])$coeff
+  # get ancestors of C from D
   ancestors <- which(apply(totalEffect[C, , drop = F], MAR = 2, function(x){any(x != 0)}))
 
-  Om.est <- cov(errs)
+  # calculate sample covariance of Y
+  S <- t(Y) %*% Y / dim(Y)[1]
+  beta.debiased <- solve((diag(p) - directEffect)[C, ancestors] %*% S[ancestors,C], (diag(p) - directEffect)[C, ancestors] %*% S[ancestors,v])
 
-  # beta.debiased <-  solve(solve(Om.est[C, C, drop = F]) %*% Om.est[C, ancestors, drop = F] %*%
-  #                           t(totalEffect[C, ancestors, drop = F])) %*% matrix(beta.fit, ncol = 1)
 
-  if(rcond(Om.est[C, ancestors, drop = F] %*%
-           t(totalEffect[C, ancestors, drop = F])) < 1e-10){
-    browser()
-  }
 
-  beta.debiased <- solve(Om.est[C, ancestors, drop = F] %*%
-                            t(totalEffect[C, ancestors, drop = F]), t(errs[, C, drop = F]) %*% Y[, v]) / dim(Y)[1]
 
-  directEffect1 <- directEffect
-  directEffect[v, C] <- beta.debiased
-  directEffect[v, -C] <- 0
-
-  if(rcond(diag(rep(1, p)) - directEffect) < 1e-15){
-    browser()
-    cat("!! Conditioning Error !!\n")
-    print(paste("rcond: ", rcond(diag(rep(1, p)) - directEffect)))
-    print(paste("rcond mod1: ", rcond(Om.est[C, ancestors, drop = F] %*%
-                                   t(totalEffect[C, ancestors, drop = F]))))
-    print(t(errs[, C, drop = F]) %*% Y[, v])
-    print(C)
-    print(beta.debiased)
-    print(beta.fit)
-    print(directEffect1)
-    print(totalEffect)
-    print(Om.est)
-  }
-
-  totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 10)
-
-  res.v <- c(Y[, v] - errs[, ancestors, drop = F] %*% t(totalEffect[v, ancestors, drop = F]))
+  res.v <- c(Y[, v] -   Y[, C, drop = F] %*% beta.debiased)
 
   if(testType == "empLik"){
+    # If using empirical likelihood to test moments == 0
+
     if(restrict == 1){
       mean0mat <- cbind(errs[, C, drop = F]^2 * res.v,
                         errs[, C, drop = F] * res.v^2)
@@ -587,9 +367,8 @@ testAncestorDebiased <- function(C, v, errs, Y, directEffect, totalEffect, K,
 
 
   }  else if(testType == "dhsic"){
+    # If using dhsic to test independence
 
-
-    ### UPDATE ###
     dhisc.out <- dHSIC::dhsic.test(errs[, C, drop = F], res.v, method = "gamma")
 
     if(verbose){
@@ -604,9 +383,8 @@ testAncestorDebiased <- function(C, v, errs, Y, directEffect, totalEffect, K,
     return(dhisc.out$p.value)
 
   } else if(testType == "dcov"){
+    # If using dcov to test independence
 
-
-    ### UPDATE ###
     dcov.out <- energy::dcov.test(errs[, C, drop = F], res.v, R = 199)
 
     if(verbose){
@@ -629,20 +407,19 @@ updateDebiased <- function(C, v, errs, Y, directEffect, totalEffect, K, verbose 
 
   if(length(C) > 0){
     p <- dim(Y)[2]
-    beta.fit <- RcppArmadillo::fastLm(errs[, C, drop = F], Y[, v])$coeff
+    # get ancestors of C from D
     ancestors <- which(apply(totalEffect[C, , drop = F], MAR = 2, function(x){any(x != 0)}))
 
-    Om.est <- cov(errs)
-
-    beta.debiased <- solve(Om.est[C, ancestors, drop = F] %*%
-                             t(totalEffect[C, ancestors, drop = F]), t(errs[, C, drop = F]) %*% Y[, v]) / dim(Y)[1]
+    # calculate sample covariance of Y
+    S <- t(Y) %*% Y / dim(Y)[1]
+    beta.debiased <- solve((diag(p) - directEffect)[C, ancestors] %*% S[ancestors,C], (diag(p) - directEffect)[C, ancestors] %*% S[ancestors,v])
 
     directEffect[v, C] <- beta.debiased
     directEffect[v, -C] <- 0
-    totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 10)
+    totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 12)
 
 
-    res.v <- c(Y[, v] - errs[, ancestors, drop = F] %*% t(totalEffect[v, ancestors, drop = F]))
+    res.v <- c(Y[, v] -   Y[, C, drop = F] %*% beta.debiased)
 
     return(list(totalEffect = totalEffect, directEffect = directEffect, res.v = res.v))
   } else {
@@ -666,21 +443,19 @@ pruneParents <- function(pa, v, parents, errs, Y, directEffect, totalEffect, K, 
 pruneHelper <- function(pa, v, parents, errs, Y, directEffect, totalEffect, K, verbose = F, restrict = 1, testType = "empLik"){
   p <- dim(Y)[2]
   C <- setdiff(parents, pa)
-  beta.fit <- RcppArmadillo::fastLm(errs[, C, drop = F], Y[, v])$coeff
   ancestors <- which(apply(totalEffect[C, , drop = F], MAR = 2, function(x){any(x != 0)}))
 
-  Om.est <- cov(errs)
-
-  beta.debiased <- solve(Om.est[C, ancestors, drop = F] %*%
-                           t(totalEffect[C, ancestors, drop = F]), t(errs[, C, drop = F]) %*% Y[, v]) / dim(Y)[1]
+  # calculate sample covariance of Y
+  S <- t(Y) %*% Y / dim(Y)[1]
+  beta.debiased <- solve((diag(p) - directEffect)[C, ancestors] %*% S[ancestors,C], (diag(p) - directEffect)[C, ancestors] %*% S[ancestors,v])
 
   directEffect[v, C] <- beta.debiased
   directEffect[v, -C] <- 0
 
-  totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 10)
+  totalEffect <- round(solve(diag(rep(1, p)) - directEffect), 12)
 
 
-  res.v <- c(Y[, v] - errs[, ancestors, drop = F] %*% t(totalEffect[v, ancestors, drop = F]))
+  res.v <- c(Y[, v] -   Y[, C, drop = F] %*% beta.debiased)
 
 
   if(testType == "empLik"){
